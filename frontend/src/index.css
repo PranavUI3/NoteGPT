@@ -1,0 +1,158 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+/* Clean editorial typography for rendered Markdown study notes. */
+.markdown-notes {
+  line-height: 1.75;
+  color: #1e293b;
+  font-size: 0.96rem;
+}
+
+.markdown-notes h1 {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.025em;
+  margin-top: 0.25rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.markdown-notes h2 {
+  font-size: 1.32rem;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.015em;
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.markdown-notes h3 {
+  font-size: 1.08rem;
+  font-weight: 600;
+  color: #1e293b;
+  margin-top: 1.35rem;
+  margin-bottom: 0.5rem;
+}
+
+.markdown-notes p {
+  margin-bottom: 0.95rem;
+}
+
+.markdown-notes ul,
+.markdown-notes ol {
+  margin-bottom: 1rem;
+  padding-left: 1.4rem;
+}
+
+.markdown-notes ul {
+  list-style-type: disc;
+}
+
+.markdown-notes ol {
+  list-style-type: decimal;
+}
+
+.markdown-notes li {
+  margin-bottom: 0.4rem;
+}
+
+.markdown-notes li > ul,
+.markdown-notes li > ol {
+  margin-top: 0.35rem;
+  margin-bottom: 0.35rem;
+}
+
+.markdown-notes strong {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.markdown-notes a {
+  color: #4f46e5;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.markdown-notes a:hover {
+  color: #3730a3;
+}
+
+.markdown-notes blockquote {
+  border-left: 3px solid #6366f1;
+  background-color: #eef2ff;
+  color: #312e81;
+  padding: 0.75rem 1rem;
+  border-radius: 0 0.5rem 0.5rem 0;
+  margin: 1rem 0 1.25rem;
+}
+
+.markdown-notes blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-notes code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background-color: #f1f5f9;
+  color: #334155;
+  padding: 0.15rem 0.38rem;
+  border-radius: 0.3rem;
+}
+
+.markdown-notes pre {
+  background-color: #0f172a;
+  color: #e2e8f0;
+  padding: 1rem 1.15rem;
+  border-radius: 0.65rem;
+  overflow-x: auto;
+  margin: 1.1rem 0;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.markdown-notes pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+.markdown-notes hr {
+  border: 0;
+  border-top: 1px solid #e2e8f0;
+  margin: 2rem 0;
+}
+
+.markdown-notes table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.25rem 0;
+  font-size: 0.9rem;
+}
+
+.markdown-notes th,
+.markdown-notes td {
+  border: 1px solid #e2e8f0;
+  padding: 0.55rem 0.8rem;
+  text-align: left;
+}
+
+.markdown-notes th {
+  background-color: #f8fafc;
+  font-weight: 600;
+  color: #0f172a;
+}

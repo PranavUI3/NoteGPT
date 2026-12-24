@@ -4,6 +4,5 @@ requests
 python-dotenv
 sqlalchemy
 pymysql
-alembic
 groq
-reportlab
+youtube-transcript-api

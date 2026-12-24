@@ -1,294 +1,140 @@
-# Playlist NoteGPT 🎓
+# Playlist NoteGPT (v1)
 
-**Turn entire YouTube playlists into detailed, structured educational notes using AI.**
+Turn YouTube playlists into structured **Markdown study notes** using FastAPI, React, TypeScript, and Groq LLM.
 
-Playlist NoteGPT is an AI-powered educational application that converts complete YouTube playlists into detailed study notes. Instead of manually watching every lecture and preparing notes, users can simply provide a YouTube playlist URL and let AI process the lectures and generate organized course notes.
+## v1 Scope
+- **50-video cap:** Extracts and processes up to **50 videos** per playlist (no pagination beyond 50). Displays a clear notice when a playlist has more than 50 videos.
+- **Markdown notes only:** Generates structured notes per lecture and compiles combined course notes with a downloadable `.md` file.
+- **Intentional v1 exclusions:** No Redis, Celery, Whisper fallback, or ReportLab PDF export. Background processing uses FastAPI `BackgroundTasks`.
+- **Database:** Supports MySQL via `DATABASE_URL` and automatically falls back to local SQLite (`playlist_notegpt.db`) if MySQL is unreachable or unconfigured.
 
-The application extracts video information, retrieves available transcripts, processes the content using Large Language Models (LLMs), and generates a combined course document that can be downloaded as a PDF.
+## Features
+- Paste any public YouTube playlist URL and preview up to 50 extracted lectures before creating a course.
+- Automatic caption extraction via `youtube-transcript-api` with noise cleanup and transcript chunking for long lectures.
+- Structured Markdown notes generation via Groq (`openai/gpt-oss-120b` by default, configurable with `GROQ_MODEL`).
+- Combined course notes document in playlist order with course overview, table of contents, and skipped-lecture appendix.
+- Live progress bar polling, per-lecture retry/regenerate, raw Markdown toggle, copy-to-clipboard, transcript viewer drawer, and `.md` download.
 
-## 🚀 Project Overview
-
-Most YouTube summarization tools focus on processing a single video at a time.
-
-Playlist NoteGPT takes a different approach: it processes an entire playlist and organizes the generated notes into one comprehensive learning document.
-
-**Example:**
-
-A user provides a YouTube playlist containing 43 AI Engineering lectures.
-
-The application will:
-1. Extract all videos from the playlist.
-2. Retrieve the transcript of each video.
-3. Process transcripts using an AI language model.
-4. Generate detailed notes for every lecture.
-5. Combine all lecture notes into one structured course document.
-6. Generate a downloadable PDF.
-
-## ✨ Features
-
-### Planned Features
-
-- **Playlist Processing:** Accept complete YouTube playlist URLs.
-- **Automatic Video Extraction:** Retrieve video titles, IDs and playlist order.
-- **Transcript Extraction:** Retrieve available captions and support speech-to-text fallback.
-- **AI-Powered Notes:** Generate detailed educational notes using LLMs.
-- **Course Organization:** Organize notes according to lecture order.
-- **Combined Course Notes:** Merge all lecture notes into one document.
-- **PDF Export:** Download complete course notes as a PDF.
-- **Progress Tracking:** Track the processing status of individual lectures.
-- **Persistent Storage:** Save courses, videos, transcripts and notes in MySQL.
-
-## 🛠️ Tech Stack
-
-| Technology | Purpose |
-|---|---|
-| React.js | Frontend development |
-| TypeScript | Type-safe frontend development |
-| Tailwind CSS | UI styling |
-| Python | Backend development |
-| FastAPI | Backend API framework |
-| YouTube Data API v3 | Playlist and video information |
-| Groq API | AI-powered notes generation |
-| Whisper | Speech-to-text fallback |
-| MySQL | Database |
-| SQLAlchemy | Database ORM |
-| Alembic | Database migrations |
-| Redis + Celery | Background processing |
-| ReportLab | PDF generation |
-
-## 🏗️ Project Structure
+## Project Structure
 
 ```text
 playlist-notegpt/
-│
 ├── backend/
 │   └── app/
 │       ├── __init__.py
 │       ├── main.py
 │       ├── database.py
-│       │
 │       ├── models/
+│       │   ├── __init__.py
+│       │   ├── course.py
+│       │   ├── video.py
+│       │   ├── transcript.py
+│       │   └── note.py
 │       ├── schemas/
+│       │   ├── __init__.py
+│       │   ├── course.py
+│       │   ├── video.py
+│       │   └── notes.py
 │       ├── routes/
+│       │   ├── __init__.py
+│       │   ├── playlist.py
+│       │   ├── course.py
+│       │   └── notes.py
 │       └── services/
-│
+│           ├── __init__.py
+│           ├── playlist.py
+│           ├── transcript.py
+│           └── notes.py
 ├── frontend/
-│
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── Navbar.tsx
+│   │   │   ├── PlaylistInput.tsx
+│   │   │   ├── VideoList.tsx
+│   │   │   ├── ProgressBar.tsx
+│   │   │   └── NotesViewer.tsx
+│   │   ├── pages/
+│   │   │   ├── Home.tsx
+│   │   │   ├── Dashboard.tsx
+│   │   │   └── CourseDetails.tsx
+│   │   ├── services/
+│   │   │   └── api.ts
+│   │   ├── types/
+│   │   │   └── index.ts
+│   │   ├── App.tsx
+│   │   ├── main.tsx
+│   │   └── index.css
+│   ├── package.json
+│   └── vite.config.ts
 ├── .env
 ├── .gitignore
 ├── requirements.txt
 └── README.md
 ```
 
-### Backend Structure
+## Setup & Running Locally
 
-| Directory / File | Responsibility |
-|---|---|
-| `main.py` | FastAPI application entry point |
-| `database.py` | MySQL database connection |
-| `models/` | SQLAlchemy database models |
-| `schemas/` | Pydantic request and response schemas |
-| `routes/` | Backend API endpoints |
-| `services/` | Business logic and external API integrations |
-
-## ⚙️ Application Workflow
-
-```text
-          YouTube Playlist URL
-                   |
-                   v
-          FastAPI Backend
-                   |
-                   v
-        YouTube Playlist Extractor
-                   |
-                   v
-         Extract All Videos
-                   |
-                   v
-        Transcript Extraction
-                   |
-                   v
-          Transcript Processing
-                   |
-                   v
-             Groq LLM
-                   |
-                   v
-        Detailed Lecture Notes
-                   |
-                   v
-          MySQL Database
-                   |
-                   v
-        Combine Lecture Notes
-                   |
-                   v
-           PDF Generator
-                   |
-                   v
-         Complete Course PDF
-```
-
-## 💻 Installation and Setup
-
-### 1. Clone the Repository
-
-```bash
-git clone YOUR_REPOSITORY_URL
-cd playlist-notegpt
-```
-
-### 2. Create a Python Virtual Environment
-
-```bash
-python -m venv venv
-```
-
-Activate the environment.
-
-**Windows:**
-
-```bash
-venv\Scripts\activate
-```
-
-**Linux / macOS:**
-
-```bash
-source venv/bin/activate
-```
-
-### 3. Install Dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### 4. Configure Environment Variables
-
-Create a `.env` file in the project root.
+### 1. Environment Variables
+Configure `.env` in the project root:
 
 ```env
-# YouTube API
-YOUTUBE_API_KEY=your_youtube_api_key
-
-# Groq API
+YOUTUBE_API_KEY=your_youtube_data_api_v3_key
 GROQ_API_KEY=your_groq_api_key
-
-# MySQL Database
+# Optional: override the default Groq model
+GROQ_MODEL=openai/gpt-oss-120b
+# MySQL (or leave blank / unreachable to use local SQLite fallback)
 DATABASE_URL=mysql+pymysql://root:your_password@localhost:3306/playlist_notegpt
 ```
 
-Replace the placeholder values with your actual credentials.
-
-**Important:** Never upload your `.env` file or expose API keys in the frontend or public repository.
-
-### 5. Create the MySQL Database
-
-Open MySQL and execute:
-
-```sql
-CREATE DATABASE playlist_notegpt;
-```
-
-### 6. Run the Backend
+### 2. Backend (FastAPI)
 
 From the project root:
 
 ```bash
-uvicorn backend.app.main:app --reload
+# Create virtual environment (if not already present)
+python -m venv backend/.venv
+
+# Activate (Windows PowerShell)
+backend\.venv\Scripts\Activate.ps1
+# Or Linux/macOS:
+# source backend/.venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Start the API server
+uvicorn app.main:app --reload --app-dir backend
 ```
 
-The backend will run at:
+- API base URL: `http://127.0.0.1:8000`
+- Interactive Swagger docs: `http://127.0.0.1:8000/docs`
 
-`http://127.0.0.1:8000`
+### 3. Frontend (React + Vite + TypeScript)
 
-FastAPI Swagger documentation:
+In a second terminal:
 
-`http://127.0.0.1:8000/docs`
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-*Note: The import path above assumes the backend package is configured accordingly. Adjust it if the application entry point is run from inside the backend directory.*
+- App URL: `http://localhost:5173`
+- Optional: set `VITE_API_URL` in `frontend/.env` if your backend runs on a different URL.
 
-## 🔑 API Configuration
+## API Endpoints
 
-### YouTube Data API v3
-
-1. Visit Google Cloud Console.
-2. Create a Google Cloud project.
-3. Enable YouTube Data API v3.
-4. Generate an API key.
-5. Add the key to your `.env` file.
-
-Documentation: https://developers.google.com/youtube/v3
-
-### Groq API
-
-1. Visit Groq Console.
-2. Create an API key.
-3. Add it to your `.env` file.
-
-Documentation: https://console.groq.com/docs
-
-## 🗄️ Database Design
-
-The application will initially use four main MySQL tables:
-
-| Table | Description |
-|---|---|
-| `courses` | Stores playlist and course information |
-| `videos` | Stores individual video information |
-| `transcripts` | Stores extracted transcript content |
-| `notes` | Stores AI-generated lecture notes |
-
-Relationships:
-
-- One course can contain multiple videos.
-- Each video can have a transcript.
-- Each video can have generated notes.
-
-## 📝 AI Notes Generation
-
-The AI notes generator is designed to produce detailed educational content rather than just short summaries.
-
-Each lecture's notes will aim to include:
-
-1. Lecture title and overview.
-2. Main topics and subtopics.
-3. Important definitions.
-4. Detailed explanations.
-5. Practical examples.
-6. Code examples where applicable.
-7. Important concepts and key takeaways.
-8. Revision points.
-
-Long transcripts will be divided into smaller chunks before processing to manage context limits and improve the quality of generated notes.
-
-## 🗺️ Development Roadmap
-
-- [ ] Phase 1: YouTube playlist URL validation and video extraction.
-- [ ] Phase 2: Transcript extraction.
-- [ ] Phase 3: Groq API integration.
-- [ ] Phase 4: Detailed AI notes generation.
-- [ ] Phase 5: Course-level notes compilation.
-- [ ] Phase 6: MySQL database integration.
-- [ ] Phase 7: React and TypeScript frontend.
-- [ ] Phase 8: PDF generation and export.
-- [ ] Phase 9: Background processing and progress tracking.
-- [ ] Phase 10: Testing and deployment.
-
-## 🎯 Project Goal
-
-The main goal of Playlist NoteGPT is to make learning from long educational YouTube playlists easier and more organized.
-
-Instead of spending hours manually preparing lecture notes, students can convert entire courses into structured educational documents and focus more on understanding, practicing and revising concepts.
-
-## 👨‍💻 Author
-
-**Developed as a personal AI Engineering and Full Stack Development project.**
-
-Built with Python, FastAPI, React, TypeScript, MySQL and Groq.
-
----
-
-*Playlist NoteGPT — Learn more. Organize better. Revise smarter.*
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/` | Health check and active DB backend |
+| `POST` | `/playlist/preview` | Preview playlist metadata and up to 50 videos |
+| `POST` | `/courses` | Create a course from a playlist URL |
+| `GET` | `/courses` | List all saved courses with progress summary |
+| `GET` | `/courses/{course_id}` | Get course details and ordered video list |
+| `DELETE` | `/courses/{course_id}` | Delete a course and cascade related records |
+| `POST` | `/courses/{course_id}/process` | Start background transcript and notes generation |
+| `GET` | `/courses/{course_id}/progress` | Poll live course processing progress |
+| `GET` | `/courses/{course_id}/notes` | Get combined course Markdown notes and lecture list |
+| `GET` | `/courses/{course_id}/notes/download` | Download combined course notes as `.md` |
+| `GET` | `/courses/{course_id}/videos/{video_id}/notes` | Get transcript and notes for one lecture |
+| `POST` | `/courses/{course_id}/videos/{video_id}/process` | Retry/regenerate notes for one lecture |
