@@ -1,20 +1,67 @@
 import re
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app.models import Course, Video
 from app.routes.course import process_single_video
 from app.schemas.notes import CourseNotesResponse, VideoNoteOut, VideoNotesDetailResponse
 from app.services.notes import build_combined_course_notes
+from app.services.pdf import generate_notes_pdf
 
 router = APIRouter(prefix="/courses", tags=["Notes"])
 
 
-def _safe_filename(title: str) -> str:
-    # Convert a course title into a safe Markdown download filename.
+def _safe_filename(title: str, ext: str = "pdf") -> str:
+    # Convert a title into a safe download filename.
     slug = re.sub(r"[^a-zA-Z0-9]+", "-", title.strip().lower()).strip("-")
-    return f"{slug or 'course'}-notes.md"
+    return f"{slug or 'video'}-notes.{ext}"
+
+
+@router.get("/{course_id}/pdf")
+def get_notes_pdf(course_id: int, download: bool = False, db: Session = Depends(get_db)):
+    # Stream the generated notes as a formatted PDF for inline viewing or download.
+    course = (
+        db.query(Course)
+        .options(
+            joinedload(Course.videos).joinedload(Video.transcript),
+            joinedload(Course.videos).joinedload(Video.note),
+        )
+        .filter(Course.id == course_id)
+        .first()
+    )
+    if not course:
+        raise HTTPException(status_code=404, detail="Video notes not found.")
+
+    first_video = course.videos[0] if course.videos else None
+    if first_video and first_video.note and first_video.note.content and len(course.videos) == 1:
+        body_md = first_video.note.content
+        source_url = f"https://www.youtube.com/watch?v={first_video.video_id}"
+        language = first_video.transcript.language if first_video.transcript else None
+    else:
+        body_md = course.combined_notes or build_combined_course_notes(course, course.videos)
+        source_url = course.playlist_url
+        language = None
+
+    if not body_md or not body_md.strip():
+        raise HTTPException(status_code=404, detail="Notes have not been generated yet.")
+
+    pdf_bytes = generate_notes_pdf(
+        title=course.title,
+        markdown_text=body_md,
+        source_url=source_url,
+        language=language,
+    )
+    filename = _safe_filename(course.title, ext="pdf")
+    disposition = "attachment" if download else "inline"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'{disposition}; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/{course_id}/notes", response_model=CourseNotesResponse)
@@ -75,7 +122,7 @@ def download_course_notes(course_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Course not found.")
 
     markdown = course.combined_notes or build_combined_course_notes(course, course.videos)
-    filename = _safe_filename(course.title)
+    filename = _safe_filename(course.title, ext="md")
     return PlainTextResponse(
         content=markdown,
         media_type="text/markdown; charset=utf-8",
@@ -142,8 +189,12 @@ def reprocess_video(course_id: int, video_id: int, db: Session = Depends(get_db)
     failed_count = sum(1 for v in refreshed_videos if v.status == "failed")
     if completed_count > 0 and failed_count == 0:
         course.status = "completed"
+        course.error_message = None
     elif completed_count > 0:
         course.status = "partial"
+    elif failed_count > 0:
+        course.status = "failed"
+        course.error_message = video.error_message
     db.commit()
 
     return get_video_notes(course_id, video_id, db)

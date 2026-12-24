@@ -7,65 +7,54 @@ import {
   ExternalLink,
   Loader2,
   Play,
+  RefreshCw,
 } from "lucide-react";
 import NotesViewer from "../components/NotesViewer";
 import ProgressBar from "../components/ProgressBar";
-import VideoList from "../components/VideoList";
 import {
   getApiErrorMessage,
   getCourse,
-  getCourseNotes,
   getCourseProgress,
   getDownloadNotesUrl,
   getVideoNotes,
   reprocessVideo,
   startCourseProcessing,
 } from "../services/api";
-import type {
-  CourseDetail,
-  CourseNotes,
-  VideoItem,
-  VideoNotesDetail,
-} from "../types";
+import type { CourseDetail, VideoNotesDetail } from "../types";
 
-// Course workspace showing live progress, lecture sidebar, and rendered Markdown notes.
+// Single-video study notes view with live generation status and transcript drawer.
 export default function CourseDetails() {
   const { id } = useParams();
   const courseId = Number(id);
 
   const [course, setCourse] = useState<CourseDetail | null>(null);
-  const [notesData, setNotesData] = useState<CourseNotes | null>(null);
-  const [selectedVideoId, setSelectedVideoId] = useState<number | null>(null);
   const [videoDetail, setVideoDetail] = useState<VideoNotesDetail | null>(null);
-  const [currentVideoTitle, setCurrentVideoTitle] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
-  const [notesLoading, setNotesLoading] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [retryingVideoId, setRetryingVideoId] = useState<number | null>(null);
+  const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadCourseAndNotes = useCallback(async () => {
+  const loadData = useCallback(async () => {
     if (!Number.isFinite(courseId)) return;
     try {
-      const [detail, notes] = await Promise.all([
-        getCourse(courseId),
-        getCourseNotes(courseId),
-      ]);
+      const detail = await getCourse(courseId);
       setCourse(detail);
-      setNotesData(notes);
-      setCurrentVideoTitle(detail.videos.find((v) => v.status === "processing")?.title || null);
+      if (detail.videos.length > 0) {
+        const vn = await getVideoNotes(courseId, detail.videos[0].id);
+        setVideoDetail(vn);
+      }
       setError(null);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to load course details."));
+      setError(getApiErrorMessage(err, "Failed to load video notes."));
     } finally {
       setLoading(false);
     }
   }, [courseId]);
 
   useEffect(() => {
-    loadCourseAndNotes();
-  }, [loadCourseAndNotes]);
+    loadData();
+  }, [loadData]);
 
   useEffect(() => {
     if (!course || course.status !== "processing") return;
@@ -73,7 +62,6 @@ export default function CourseDetails() {
     const interval = setInterval(async () => {
       try {
         const progress = await getCourseProgress(courseId);
-        setCurrentVideoTitle(progress.current_video_title);
         setCourse((prev) =>
           prev
             ? {
@@ -89,74 +77,51 @@ export default function CourseDetails() {
             : prev,
         );
 
-        if (progress.status !== "processing") {
-          const freshNotes = await getCourseNotes(courseId);
-          setNotesData(freshNotes);
-          if (selectedVideoId !== null) {
-            const freshVideo = await getVideoNotes(courseId, selectedVideoId);
-            setVideoDetail(freshVideo);
-          }
+        if (progress.status !== "processing" && progress.videos.length > 0) {
+          const fresh = await getVideoNotes(courseId, progress.videos[0].id);
+          setVideoDetail(fresh);
         }
       } catch {
-        // Ignore transient polling failures and retry on the next tick.
+        // Ignore transient polling failures and retry on next interval.
       }
-    }, 2500);
+    }, 2000);
 
     return () => clearInterval(interval);
-  }, [course?.status, courseId, selectedVideoId]);
+  }, [course?.status, courseId]);
 
-  const handleStartProcessing = async () => {
+  const handleStart = async () => {
     setStarting(true);
     setError(null);
     try {
       await startCourseProcessing(courseId);
-      setCourse((prev) => (prev ? { ...prev, status: "processing" } : prev));
+      setCourse((prev) => (prev ? { ...prev, status: "processing", error_message: null } : prev));
     } catch (err) {
-      setError(getApiErrorMessage(err, "Could not start processing."));
+      setError(getApiErrorMessage(err, "Could not start note generation."));
     } finally {
       setStarting(false);
     }
   };
 
-  const handleSelectCombined = () => {
-    setSelectedVideoId(null);
-    setVideoDetail(null);
-  };
-
-  const handleSelectVideo = async (video: VideoItem) => {
-    setSelectedVideoId(video.id);
-    setNotesLoading(true);
-    try {
-      const data = await getVideoNotes(courseId, video.id);
-      setVideoDetail(data);
-    } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to load lecture notes."));
-    } finally {
-      setNotesLoading(false);
-    }
-  };
-
-  const handleRetryVideo = async (video: VideoItem) => {
-    setRetryingVideoId(video.id);
+  const handleRegenerate = async () => {
+    if (!course || course.videos.length === 0) return;
+    setRegenerating(true);
     setError(null);
     try {
-      const updated = await reprocessVideo(courseId, video.id);
-      await loadCourseAndNotes();
-      if (selectedVideoId === video.id) {
-        setVideoDetail(updated);
-      }
+      const updated = await reprocessVideo(courseId, course.videos[0].id);
+      setVideoDetail(updated);
+      await loadData();
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to reprocess lecture."));
+      setError(getApiErrorMessage(err, "Failed to regenerate notes."));
     } finally {
-      setRetryingVideoId(null);
+      setRegenerating(false);
     }
   };
 
   if (loading) {
     return (
-      <main className="mx-auto flex max-w-7xl items-center justify-center px-4 py-24 text-slate-500">
+      <main className="mx-auto flex max-w-5xl items-center justify-center px-4 py-24 text-slate-500">
         <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-600" />
-        <span>Loading course workspace...</span>
+        <span>Loading video notes...</span>
       </main>
     );
   }
@@ -164,97 +129,101 @@ export default function CourseDetails() {
   if (!course) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-20 text-center">
-        <h1 className="text-xl font-bold text-slate-900">Course not found</h1>
-        <p className="mt-2 text-sm text-slate-600">{error || "It may have been deleted."}</p>
+        <h1 className="text-xl font-bold text-slate-900">Video notes not found</h1>
+        <p className="mt-2 text-sm text-slate-600">{error || "They may have been deleted."}</p>
         <Link
           to="/dashboard"
           className="mt-6 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Back to Dashboard</span>
+          <span>Back to My Notes</span>
         </Link>
       </main>
     );
   }
 
-  const hasPendingOrFailed = course.videos.some(
-    (v) => v.status === "pending" || v.status === "failed",
-  );
-  const downloadUrl =
-    course.completed_videos > 0 ? getDownloadNotesUrl(course.id) : undefined;
+  const isProcessing = course.status === "processing" || regenerating;
+  const downloadUrl = videoDetail?.notes_content ? getDownloadNotesUrl(course.id) : undefined;
+  const videoError = videoDetail?.error_message || course.error_message;
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="mb-6">
         <Link
           to="/dashboard"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition hover:text-slate-900"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Back to Dashboard</span>
+          <span>Back to My Notes</span>
         </Link>
 
-        <div className="mt-3 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-              {course.title}
-            </h1>
-            <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-              <span>{course.total_videos} lectures tracked</span>
-              <a
-                href={course.playlist_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-800"
-              >
-                <span>Open Playlist</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
+        <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 flex-1 items-start gap-4">
+            {course.thumbnail_url && (
+              <img
+                src={course.thumbnail_url}
+                alt={course.title}
+                className="hidden aspect-video w-40 shrink-0 rounded-xl object-cover shadow-xs sm:block"
+              />
+            )}
+            <div className="min-w-0">
+              <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+                {course.title}
+              </h1>
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                <a
+                  href={course.playlist_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-800"
+                >
+                  <span>Watch on YouTube</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                {videoDetail?.transcript_language && (
+                  <span className="rounded-md bg-slate-200/70 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
+                    captions: {videoDetail.transcript_language}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {hasPendingOrFailed && course.status !== "processing" && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+            {!videoDetail?.notes_content && !isProcessing ? (
               <button
                 type="button"
-                onClick={handleStartProcessing}
+                onClick={handleStart}
                 disabled={starting}
                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
               >
-                {starting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Play className="h-4 w-4" />
-                )}
-                <span>
-                  {course.completed_videos > 0 ? "Retry Remaining" : "Generate Notes"}
-                </span>
+                {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+                <span>{course.status === "failed" ? "Retry" : "Generate Notes"}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleRegenerate}
+                disabled={isProcessing}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-4 w-4 ${regenerating ? "animate-spin" : ""}`} />
+                <span>{regenerating ? "Regenerating..." : "Regenerate"}</span>
               </button>
             )}
 
             {downloadUrl && (
               <a
                 href={downloadUrl}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
               >
                 <Download className="h-4 w-4" />
-                <span>Download Course .md</span>
+                <span>Download .md</span>
               </a>
             )}
           </div>
         </div>
       </div>
-
-      {course.is_capped && (
-        <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-          <span>
-            <strong>50-video v1 cap applied:</strong> This playlist contains{" "}
-            <strong>{course.original_total_videos}</strong> videos. Only the first{" "}
-            <strong>50</strong> videos are included in this course.
-          </span>
-        </div>
-      )}
 
       {error && (
         <div className="mb-5 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -263,69 +232,47 @@ export default function CourseDetails() {
         </div>
       )}
 
-      <div className="mb-6">
-        <ProgressBar
-          status={course.status}
-          totalVideos={course.total_videos}
-          processedVideos={course.processed_videos}
-          completedVideos={course.completed_videos}
-          failedVideos={course.failed_videos}
-          progressPercent={course.progress_percent}
-          currentVideoTitle={currentVideoTitle}
-        />
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-[320px_1fr] lg:items-start">
-        <div className="lg:sticky lg:top-24">
-          <VideoList
-            videos={course.videos}
-            selectedVideoId={selectedVideoId}
-            onSelectCombined={handleSelectCombined}
-            onSelectVideo={handleSelectVideo}
-            onRetryVideo={handleRetryVideo}
-            retryingVideoId={retryingVideoId}
+      {isProcessing && (
+        <div className="mb-6">
+          <ProgressBar
+            status="processing"
+            totalVideos={course.total_videos}
+            processedVideos={course.processed_videos}
+            completedVideos={course.completed_videos}
+            failedVideos={course.failed_videos}
+            progressPercent={course.progress_percent}
+            currentVideoTitle="Extracting transcript and generating Markdown notes..."
           />
         </div>
+      )}
 
-        <div className="min-w-0">
-          {selectedVideoId === null ? (
-            <NotesViewer
-              title="Combined Course Notes"
-              subtitle={`${notesData?.completed_videos ?? course.completed_videos} of ${course.total_videos} lectures compiled`}
-              markdown={notesData?.combined_notes || ""}
-              downloadUrl={downloadUrl}
-              emptyMessage={
-                course.status === "processing"
-                  ? "Generating lecture notes in order. Combined course notes will appear here as soon as processing completes."
-                  : "Combined notes are not ready yet. Click 'Generate Notes' to start processing this playlist."
-              }
-            />
-          ) : (
-            <NotesViewer
-              title={
-                videoDetail
-                  ? `Lecture ${videoDetail.position}: ${videoDetail.title}`
-                  : "Lecture Notes"
-              }
-              subtitle={videoDetail ? `Status: ${videoDetail.status}` : undefined}
-              youtubeUrl={
-                videoDetail
-                  ? `https://www.youtube.com/watch?v=${videoDetail.youtube_video_id}`
-                  : undefined
-              }
-              markdown={videoDetail?.notes_content || ""}
-              transcriptText={videoDetail?.transcript_text}
-              transcriptLanguage={videoDetail?.transcript_language}
-              loading={notesLoading}
-              emptyMessage={
-                videoDetail?.error_message
-                  ? `Unavailable: ${videoDetail.error_message}`
-                  : "Notes have not been generated for this lecture yet."
-              }
-            />
-          )}
+      {!isProcessing && videoError && !videoDetail?.notes_content && (
+        <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-700">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{videoError}</span>
         </div>
-      </div>
+      )}
+
+      <NotesViewer
+        title="Study Notes"
+        subtitle={
+          videoDetail?.notes_content
+            ? "Structured Markdown generated by Groq"
+            : isProcessing
+              ? "Working on your notes..."
+              : `Status: ${course.status}`
+        }
+        markdown={videoDetail?.notes_content || ""}
+        transcriptText={videoDetail?.transcript_text}
+        transcriptLanguage={videoDetail?.transcript_language}
+        downloadUrl={downloadUrl}
+        loading={isProcessing && !videoDetail?.notes_content}
+        emptyMessage={
+          videoError
+            ? `Could not generate notes: ${videoError}`
+            : "Click 'Generate Notes' to extract the transcript and build structured Markdown study notes."
+        }
+      />
     </main>
   );
 }

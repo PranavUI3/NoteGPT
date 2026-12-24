@@ -7,11 +7,10 @@ from app.schemas.course import (
     CourseDetailResponse,
     CourseProgressResponse,
     CourseSummary,
-    PlaylistUrlRequest,
 )
-from app.schemas.video import VideoOut
+from app.schemas.video import VideoOut, VideoUrlRequest
 from app.services.notes import NotesError, build_combined_course_notes, generate_lecture_notes
-from app.services.playlist import PlaylistError, fetch_playlist_preview
+from app.services.playlist import PlaylistError, fetch_video_metadata
 from app.services.transcript import TranscriptError, fetch_video_transcript
 
 router = APIRouter(prefix="/courses", tags=["Courses"])
@@ -143,11 +142,12 @@ def _run_course_processing(course_id: int) -> None:
         failed_count = sum(1 for v in videos if v.status == "failed")
         if completed_count == 0 and videos:
             course.status = "failed"
-            course.error_message = "Could not generate notes for any lecture in this playlist."
+            course.error_message = videos[0].error_message or "Could not generate notes for this video."
         elif failed_count > 0:
             course.status = "partial"
         else:
             course.status = "completed"
+            course.error_message = None
         db.commit()
     except Exception as exc:
         course = db.query(Course).filter(Course.id == course_id).first()
@@ -162,38 +162,36 @@ def _run_course_processing(course_id: int) -> None:
 
 
 @router.post("", response_model=CourseDetailResponse, status_code=201)
-def create_course(payload: PlaylistUrlRequest, db: Session = Depends(get_db)):
-    # Extract playlist metadata (capped at 50 videos) and create a course in the database.
+def create_course(payload: VideoUrlRequest, db: Session = Depends(get_db)):
+    # Extract single YouTube video metadata and create a video-note record in the database.
     try:
-        preview = fetch_playlist_preview(payload.playlist_url)
+        meta = fetch_video_metadata(payload.video_url)
     except PlaylistError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
     course = Course(
-        title=preview["title"],
-        playlist_id=preview["playlist_id"],
-        playlist_url=preview["playlist_url"],
-        thumbnail_url=preview["thumbnail_url"],
-        total_videos=preview["total_videos"],
-        original_total_videos=preview["original_total_videos"],
-        is_capped=preview["is_capped"],
+        title=meta["title"],
+        playlist_id=meta["video_id"],
+        playlist_url=meta["video_url"],
+        thumbnail_url=meta["thumbnail_url"],
+        total_videos=1,
+        original_total_videos=1,
+        is_capped=False,
         status="pending",
     )
     db.add(course)
     db.flush()
 
-    for item in preview["videos"]:
-        db.add(
-            Video(
-                course_id=course.id,
-                video_id=item["video_id"],
-                title=item["title"],
-                position=item["position"],
-                thumbnail_url=item["thumbnail_url"],
-                status="pending" if item["is_available"] else "unavailable",
-                error_message=None if item["is_available"] else "Video is deleted or private on YouTube.",
-            )
+    db.add(
+        Video(
+            course_id=course.id,
+            video_id=meta["video_id"],
+            title=meta["title"],
+            position=1,
+            thumbnail_url=meta["thumbnail_url"],
+            status="pending",
         )
+    )
 
     db.commit()
     return get_course(course.id, db)

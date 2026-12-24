@@ -158,15 +158,28 @@ def _generate_course_overview(course_title: str, lecture_titles: list[str]) -> s
 
 
 def build_combined_course_notes(course, videos: list) -> str:
-    # Assemble all completed lecture notes in playlist order into one Markdown document.
+    # Build clean Markdown notes document for a single video or multi-video course.
     completed = [v for v in videos if v.note and v.note.content]
     skipped = [v for v in videos if not (v.note and v.note.content)]
+
+    if len(videos) == 1:
+        video = videos[0]
+        header = [
+            f"# {video.title}",
+            "",
+            f"> **Source video:** https://www.youtube.com/watch?v={video.video_id}",
+            "",
+        ]
+        if video.note and video.note.content:
+            return "\n".join(header) + "\n" + video.note.content.strip() + "\n"
+        reason = video.error_message or video.status
+        return "\n".join(header) + f"\n*Notes unavailable: {reason}*\n"
 
     lines = [
         f"# {course.title}",
         "",
         f"> **Lectures included:** {len(completed)} of {len(videos)}  ",
-        f"> **Source playlist:** [{course.playlist_url}]({course.playlist_url})",
+        f"> **Source:** [{course.playlist_url}]({course.playlist_url})",
     ]
     if course.is_capped:
         lines.append(

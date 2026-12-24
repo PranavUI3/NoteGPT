@@ -21,10 +21,10 @@ export default function Navbar() {
           </span>
           <div className="leading-tight">
             <span className="block text-base font-bold tracking-tight text-slate-900">
-              Playlist NoteGPT
+              NoteGPT
             </span>
             <span className="block text-[11px] font-medium text-slate-500">
-              YouTube Courses → Markdown Notes
+              YouTube Video → Markdown Notes
             </span>
           </div>
         </Link>
@@ -32,11 +32,11 @@ export default function Navbar() {
         <nav className="flex items-center gap-1.5">
           <Link to="/" className={linkClass(pathname === "/")}>
             <PlusCircle className="h-4 w-4" />
-            <span>New Playlist</span>
+            <span>New Video</span>
           </Link>
           <Link to="/dashboard" className={linkClass(pathname === "/dashboard")}>
             <LayoutDashboard className="h-4 w-4" />
-            <span>Dashboard</span>
+            <span>My Notes</span>
           </Link>
         </nav>
       </div>

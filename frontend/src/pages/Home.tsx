@@ -1,28 +1,26 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertTriangle,
   BookOpenCheck,
   FileText,
-  ListVideo,
   Loader2,
-  Sparkles,
   Play,
-  Ban,
+  Sparkles,
+  Youtube,
 } from "lucide-react";
 import PlaylistInput from "../components/PlaylistInput";
 import {
   createCourse,
   getApiErrorMessage,
-  previewPlaylist,
+  previewVideo,
   startCourseProcessing,
 } from "../services/api";
-import type { PlaylistPreview } from "../types";
+import type { VideoPreview } from "../types";
 
-// Landing page for pasting a YouTube playlist URL, previewing lectures, and starting generation.
+// Home page for pasting a YouTube video URL, previewing metadata, and generating notes.
 export default function Home() {
   const navigate = useNavigate();
-  const [preview, setPreview] = useState<PlaylistPreview | null>(null);
+  const [preview, setPreview] = useState<VideoPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,25 +30,25 @@ export default function Home() {
     setError(null);
     setPreview(null);
     try {
-      const data = await previewPlaylist(url);
+      const data = await previewVideo(url);
       setPreview(data);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to extract playlist information."));
+      setError(getApiErrorMessage(err, "Failed to fetch video details."));
     } finally {
       setPreviewLoading(false);
     }
   };
 
-  const handleCreateAndProcess = async () => {
+  const handleGenerateNotes = async () => {
     if (!preview) return;
     setCreating(true);
     setError(null);
     try {
-      const course = await createCourse(preview.playlist_url);
-      await startCourseProcessing(course.id);
-      navigate(`/courses/${course.id}`);
+      const entry = await createCourse(preview.video_url);
+      await startCourseProcessing(entry.id);
+      navigate(`/courses/${entry.id}`);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to create course."));
+      setError(getApiErrorMessage(err, "Failed to start note generation."));
       setCreating(false);
     }
   };
@@ -60,17 +58,17 @@ export default function Home() {
       <section className="mx-auto max-w-3xl text-center">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1 text-xs font-semibold text-indigo-700">
           <Sparkles className="h-3.5 w-3.5" />
-          <span>Powered by Groq LLM · v1 (up to 50 videos)</span>
+          <span>Powered by Groq LLM · Per-Video Study Notes</span>
         </span>
 
         <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
-          Turn YouTube playlists into{" "}
+          Turn any YouTube video into{" "}
           <span className="text-indigo-600">structured Markdown notes</span>
         </h1>
 
         <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
-          Paste any public YouTube playlist link. We extract the lectures, pull available
-          transcripts, and generate detailed study notes per video plus a combined course document.
+          Paste a YouTube video link. We pull its transcript, chunk long talks automatically, and
+          generate clean, detailed study notes ready to copy or download as Markdown.
         </p>
 
         <div className="mt-8 text-left">
@@ -79,90 +77,52 @@ export default function Home() {
       </section>
 
       {preview && (
-        <section className="mt-10 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-5 border-b border-slate-100 p-6 sm:flex-row sm:items-start">
+        <section className="mx-auto mt-10 max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center">
             {preview.thumbnail_url ? (
               <img
                 src={preview.thumbnail_url}
                 alt={preview.title}
-                className="h-32 w-full rounded-xl object-cover shadow-xs sm:h-28 sm:w-48"
+                className="aspect-video w-full shrink-0 rounded-xl object-cover shadow-xs sm:w-56"
               />
             ) : (
-              <div className="flex h-28 w-48 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
-                <ListVideo className="h-8 w-8" />
+              <div className="flex aspect-video w-full shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400 sm:w-56">
+                <Youtube className="h-10 w-10" />
               </div>
             )}
 
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-medium text-slate-600">
-                  {preview.total_videos} videos ready
+              {preview.channel_title && (
+                <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                  {preview.channel_title}
                 </span>
-                {preview.is_capped && (
-                  <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                    Capped at 50 (of {preview.original_total_videos})
-                  </span>
-                )}
-              </div>
-              <h2 className="mt-2 text-xl font-bold text-slate-900">{preview.title}</h2>
-              <p className="mt-1 truncate text-xs text-slate-500">{preview.playlist_url}</p>
+              )}
+              <h2 className="mt-2 line-clamp-2 text-xl font-bold text-slate-900">
+                {preview.title}
+              </h2>
+              <p className="mt-1 truncate text-xs text-slate-500">{preview.video_url}</p>
 
-              <div className="mt-4 flex flex-wrap items-center gap-3">
+              <div className="mt-5">
                 <button
                   type="button"
-                  onClick={handleCreateAndProcess}
-                  disabled={creating || preview.total_videos === 0}
+                  onClick={handleGenerateNotes}
+                  disabled={creating}
                   className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {creating ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>Starting Course...</span>
+                      <span>Starting...</span>
                     </>
                   ) : (
                     <>
                       <Play className="h-4 w-4" />
-                      <span>Create Course &amp; Generate Notes</span>
+                      <span>Generate Notes</span>
                     </>
                   )}
                 </button>
               </div>
             </div>
-          </div>
-
-          {preview.is_capped && (
-            <div className="flex items-start gap-2.5 border-b border-amber-200/70 bg-amber-50 px-6 py-3.5 text-sm text-amber-900">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-              <span>
-                <strong>50-video v1 limit:</strong> This playlist has{" "}
-                <strong>{preview.original_total_videos}</strong> videos. Playlist NoteGPT v1 extracts
-                and processes only the first <strong>50</strong> lectures.
-              </span>
-            </div>
-          )}
-
-          <div className="p-6">
-            <h3 className="mb-3 text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Extracted Lectures Preview ({preview.videos.length})
-            </h3>
-            <ul className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-              {preview.videos.map((video) => (
-                <li
-                  key={`${video.position}-${video.video_id}`}
-                  className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm ${
-                    video.is_available
-                      ? "border-slate-100 bg-slate-50/70 text-slate-800"
-                      : "border-slate-200 bg-slate-100/70 text-slate-400"
-                  }`}
-                >
-                  <span className="font-mono text-xs font-semibold text-slate-400">
-                    {String(video.position).padStart(2, "0")}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate font-medium">{video.title}</span>
-                  {!video.is_available && <Ban className="h-3.5 w-3.5 shrink-0 text-slate-400" />}
-                </li>
-              ))}
-            </ul>
           </div>
         </section>
       )}
@@ -170,19 +130,19 @@ export default function Home() {
       <section className="mt-16 grid gap-6 sm:grid-cols-3">
         {[
           {
-            icon: ListVideo,
-            title: "1. Extract Lectures",
-            desc: "Reads playlist metadata and up to 50 videos in original lecture order via YouTube Data API v3.",
+            icon: Youtube,
+            title: "1. Paste Any Video",
+            desc: "Works with watch?v=, youtu.be, Shorts, Live, and Embed YouTube URLs with automatic oEmbed fallback.",
           },
           {
             icon: FileText,
-            title: "2. Fetch Transcripts",
-            desc: "Pulls available captions cleanly and chunks long lectures so context limits never break notes.",
+            title: "2. Extract Transcript",
+            desc: "Pulls available captions cleanly and splits long videos into overlapping chunks so nothing gets cut off.",
           },
           {
             icon: BookOpenCheck,
-            title: "3. Generate Study Notes",
-            desc: "Creates structured Markdown notes per lecture plus a downloadable combined course guide using Groq.",
+            title: "3. Read & Download",
+            desc: "Generates structured Markdown study notes with definitions, examples, code, takeaways, and revision questions.",
           },
         ].map(({ icon: Icon, title, desc }) => (
           <div key={title} className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">

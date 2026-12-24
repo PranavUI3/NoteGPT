@@ -5,8 +5,8 @@ import type {
   CourseNotes,
   CourseProgress,
   CourseSummary,
-  PlaylistPreview,
   VideoNotesDetail,
+  VideoPreview,
 } from "../types";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -25,65 +25,65 @@ export function getApiErrorMessage(err: unknown, fallback = "Something went wron
   return fallback;
 }
 
-// Fetch playlist metadata and up to 50 videos without creating a course.
-export async function previewPlaylist(playlistUrl: string): Promise<PlaylistPreview> {
-  const { data } = await api.post<PlaylistPreview>("/playlist/preview", { playlist_url: playlistUrl });
+// Fetch metadata preview for a single YouTube video without saving to the database.
+export async function previewVideo(videoUrl: string): Promise<VideoPreview> {
+  const { data } = await api.post<VideoPreview>("/video/preview", { video_url: videoUrl });
   return data;
 }
 
-// Create a new course from a YouTube playlist URL.
-export async function createCourse(playlistUrl: string): Promise<CourseDetail> {
-  const { data } = await api.post<CourseDetail>("/courses", { playlist_url: playlistUrl });
+// Create a new video-notes entry from a YouTube video URL.
+export async function createCourse(videoUrl: string): Promise<CourseDetail> {
+  const { data } = await api.post<CourseDetail>("/courses", { video_url: videoUrl });
   return data;
 }
 
-// Retrieve all saved courses for the dashboard.
+// Retrieve all saved video note entries for the dashboard.
 export async function getCourses(): Promise<CourseSummary[]> {
   const { data } = await api.get<CourseSummary[]>("/courses");
   return data;
 }
 
-// Retrieve full details and video list for one course.
+// Retrieve full details for one saved video note entry.
 export async function getCourse(courseId: number): Promise<CourseDetail> {
   const { data } = await api.get<CourseDetail>(`/courses/${courseId}`);
   return data;
 }
 
-// Delete a course and all its saved videos, transcripts, and notes.
+// Delete a saved video note entry and its transcript/notes.
 export async function deleteCourse(courseId: number): Promise<void> {
   await api.delete(`/courses/${courseId}`);
 }
 
-// Start background processing for a course.
+// Start background transcript extraction and Groq note generation.
 export async function startCourseProcessing(courseId: number): Promise<void> {
   await api.post(`/courses/${courseId}/process`);
 }
 
-// Poll live progress for a course.
+// Poll live processing status.
 export async function getCourseProgress(courseId: number): Promise<CourseProgress> {
   const { data } = await api.get<CourseProgress>(`/courses/${courseId}/progress`);
   return data;
 }
 
-// Fetch combined Markdown notes and lecture notes list for a course.
+// Fetch compiled Markdown notes for an entry.
 export async function getCourseNotes(courseId: number): Promise<CourseNotes> {
   const { data } = await api.get<CourseNotes>(`/courses/${courseId}/notes`);
   return data;
 }
 
-// Fetch transcript and generated notes for a single lecture.
+// Fetch transcript and generated Markdown notes for one video record.
 export async function getVideoNotes(courseId: number, videoId: number): Promise<VideoNotesDetail> {
   const { data } = await api.get<VideoNotesDetail>(`/courses/${courseId}/videos/${videoId}/notes`);
   return data;
 }
 
-// Reprocess a single lecture and refresh combined course notes.
+// Reprocess a single video and refresh saved Markdown notes.
 export async function reprocessVideo(courseId: number, videoId: number): Promise<VideoNotesDetail> {
   const { data } = await api.post<VideoNotesDetail>(`/courses/${courseId}/videos/${videoId}/process`);
   return data;
 }
 
-// Return the direct download URL for a course's combined Markdown notes.
+// Return the direct download URL for the generated Markdown file.
 export function getDownloadNotesUrl(courseId: number): string {
   return `${API_BASE_URL}/courses/${courseId}/notes/download`;
 }

@@ -1,5 +1,13 @@
 // Shared TypeScript interfaces matching the FastAPI response schemas.
 
+export interface VideoPreview {
+  video_id: string;
+  video_url: string;
+  title: string;
+  channel_title: string | null;
+  thumbnail_url: string | null;
+}
+
 export interface PlaylistPreviewVideo {
   video_id: string;
   title: string;

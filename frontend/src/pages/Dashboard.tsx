@@ -20,7 +20,7 @@ const STATUS_BADGE: Record<string, string> = {
   pending: "bg-slate-100 text-slate-700 ring-slate-200",
 };
 
-// Dashboard listing all saved courses, progress bars, and quick actions.
+// Library page displaying all saved single-video Markdown notes.
 export default function Dashboard() {
   const [courses, setCourses] = useState<CourseSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,7 +33,7 @@ export default function Dashboard() {
       const data = await getCourses();
       setCourses(data);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Could not load courses."));
+      setError(getApiErrorMessage(err, "Could not load saved notes."));
     } finally {
       setLoading(false);
     }
@@ -46,18 +46,18 @@ export default function Dashboard() {
   useEffect(() => {
     const hasProcessing = courses.some((c) => c.status === "processing");
     if (!hasProcessing) return;
-    const timer = setInterval(loadCourses, 3000);
+    const timer = setInterval(loadCourses, 2500);
     return () => clearInterval(timer);
   }, [courses]);
 
   const handleDelete = async (course: CourseSummary) => {
-    if (!window.confirm(`Delete "${course.title}" and all its generated notes?`)) return;
+    if (!window.confirm(`Delete notes for "${course.title}"?`)) return;
     setDeletingId(course.id);
     try {
       await deleteCourse(course.id);
       setCourses((prev) => prev.filter((item) => item.id !== course.id));
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to delete course."));
+      setError(getApiErrorMessage(err, "Failed to delete notes."));
     } finally {
       setDeletingId(null);
     }
@@ -68,10 +68,10 @@ export default function Dashboard() {
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-            Course Dashboard
+            My Video Notes
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Track playlist processing and open your generated Markdown study notes.
+            Open, copy, regenerate, or download notes you have generated from YouTube videos.
           </p>
         </div>
 
@@ -89,7 +89,7 @@ export default function Dashboard() {
             className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
           >
             <Plus className="h-4 w-4" />
-            <span>New Playlist</span>
+            <span>New Video</span>
           </Link>
         </div>
       </div>
@@ -104,22 +104,22 @@ export default function Dashboard() {
       {loading ? (
         <div className="flex items-center justify-center py-20 text-slate-500">
           <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-600" />
-          <span>Loading courses...</span>
+          <span>Loading saved notes...</span>
         </div>
       ) : courses.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-20 text-center">
           <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
             <BookOpen className="h-6 w-6" />
           </span>
-          <h2 className="text-lg font-bold text-slate-900">No courses yet</h2>
+          <h2 className="text-lg font-bold text-slate-900">No video notes yet</h2>
           <p className="mt-1 max-w-sm text-sm text-slate-600">
-            Paste a YouTube playlist URL to generate your first structured course notes.
+            Paste a YouTube video URL to generate your first structured Markdown notes.
           </p>
           <Link
             to="/"
             className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
           >
-            <span>Add Your First Playlist</span>
+            <span>Add Your First Video</span>
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
@@ -132,7 +132,7 @@ export default function Dashboard() {
                 key={course.id}
                 className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition hover:shadow-md"
               >
-                <div className="relative h-40 w-full bg-slate-100">
+                <div className="relative h-44 w-full bg-slate-100">
                   {course.thumbnail_url ? (
                     <img
                       src={course.thumbnail_url}
@@ -150,42 +150,25 @@ export default function Dashboard() {
                     {course.status === "processing" && <Loader2 className="h-3 w-3 animate-spin" />}
                     {course.status}
                   </span>
-                  {course.is_capped && (
-                    <span className="absolute top-3 right-3 rounded-full bg-amber-100/95 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                      50 max
-                    </span>
-                  )}
                 </div>
 
                 <div className="flex flex-1 flex-col p-5">
                   <h2 className="line-clamp-2 text-base font-bold text-slate-900">{course.title}</h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {course.completed_videos} of {course.total_videos} notes ready
-                    {course.is_capped ? ` (playlist has ${course.original_total_videos})` : ""}
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    {new Date(course.created_at).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
                   </p>
 
-                  <div className="mt-4">
-                    <div className="mb-1 flex justify-between font-mono text-[11px] text-slate-500">
-                      <span>Progress</span>
-                      <span>{course.progress_percent}%</span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          course.status === "completed"
-                            ? "bg-emerald-500"
-                            : course.status === "failed"
-                              ? "bg-rose-500"
-                              : course.status === "partial"
-                                ? "bg-amber-500"
-                                : "bg-indigo-600"
-                        }`}
-                        style={{ width: `${course.progress_percent}%` }}
-                      />
-                    </div>
-                  </div>
+                  {course.error_message && course.status === "failed" && (
+                    <p className="mt-2 line-clamp-2 text-xs text-rose-600">
+                      {course.error_message}
+                    </p>
+                  )}
 
-                  <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+                  <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-4">
                     <Link
                       to={`/courses/${course.id}`}
                       className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 transition hover:text-indigo-800"
@@ -198,7 +181,7 @@ export default function Dashboard() {
                       type="button"
                       onClick={() => handleDelete(course)}
                       disabled={deletingId === course.id}
-                      title="Delete course"
+                      title="Delete notes"
                       className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
                     >
                       {deletingId === course.id ? (

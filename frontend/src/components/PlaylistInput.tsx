@@ -7,7 +7,7 @@ interface PlaylistInputProps {
   error: string | null;
 }
 
-// Form for pasting and validating a YouTube playlist URL.
+// Form for pasting and validating a YouTube video URL.
 export default function PlaylistInput({ onPreview, loading, error }: PlaylistInputProps) {
   const [url, setUrl] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -16,13 +16,20 @@ export default function PlaylistInput({ onPreview, loading, error }: PlaylistInp
     e.preventDefault();
     const trimmed = url.trim();
     if (!trimmed) {
-      setValidationError("Please paste a YouTube playlist URL.");
+      setValidationError("Please paste a YouTube video URL.");
       return;
     }
-    const looksLikePlaylist =
-      trimmed.includes("list=") || /^[A-Za-z0-9_-]{10,100}$/.test(trimmed);
-    if (!looksLikePlaylist) {
-      setValidationError("That doesn't look like a playlist URL. Make sure it contains 'list='.");
+    const looksLikeVideo =
+      trimmed.includes("watch?v=") ||
+      trimmed.includes("&v=") ||
+      trimmed.includes("youtu.be/") ||
+      trimmed.includes("/shorts/") ||
+      trimmed.includes("/live/") ||
+      trimmed.includes("/embed/") ||
+      /^[A-Za-z0-9_-]{11}$/.test(trimmed);
+
+    if (!looksLikeVideo) {
+      setValidationError("Please enter a valid YouTube video URL (e.g. youtube.com/watch?v=... or youtu.be/...).");
       return;
     }
     setValidationError(null);
@@ -43,7 +50,7 @@ export default function PlaylistInput({ onPreview, loading, error }: PlaylistInp
               setUrl(e.target.value);
               if (validationError) setValidationError(null);
             }}
-            placeholder="https://www.youtube.com/playlist?list=..."
+            placeholder="https://www.youtube.com/watch?v=..."
             className="w-full bg-transparent py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-base"
             disabled={loading}
           />
@@ -56,11 +63,11 @@ export default function PlaylistInput({ onPreview, loading, error }: PlaylistInp
           {loading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Extracting...</span>
+              <span>Fetching Video...</span>
             </>
           ) : (
             <>
-              <span>Preview Playlist</span>
+              <span>Preview Video</span>
               <ArrowRight className="h-4 w-4" />
             </>
           )}
