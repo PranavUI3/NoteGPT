@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+requests
+python-dotenv
+sqlalchemy
+pymysql
+alembic
+groq
+reportlab
