@@ -63,12 +63,12 @@ export default function Home() {
 
         <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
           Turn any YouTube video into{" "}
-          <span className="text-indigo-600">structured Markdown notes</span>
+          <span className="text-indigo-600">structured PDF notes</span>
         </h1>
 
         <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
           Paste a YouTube video link. We pull its transcript, chunk long talks automatically, and
-          generate clean, detailed study notes ready to copy or download as Markdown.
+          generate clean, formatted PDF study notes ready to read inline or download.
         </p>
 
         <div className="mt-8 text-left">
@@ -142,7 +142,7 @@ export default function Home() {
           {
             icon: BookOpenCheck,
             title: "3. Read & Download",
-            desc: "Generates structured Markdown study notes with definitions, examples, code, takeaways, and revision questions.",
+            desc: "Generates formatted PDF study notes with definitions, examples, code, takeaways, and revision questions.",
           },
         ].map(({ icon: Icon, title, desc }) => (
           <div key={title} className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">

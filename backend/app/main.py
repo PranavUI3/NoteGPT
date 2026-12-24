@@ -16,7 +16,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="NoteGPT API",
-    description="Convert individual YouTube videos into structured Markdown study notes using Groq.",
+    description="Convert individual YouTube videos into formatted PDF study notes using Groq and ReportLab.",
     version="1.0.0",
     lifespan=lifespan,
 )

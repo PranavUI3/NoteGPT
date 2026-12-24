@@ -15,20 +15,21 @@ import {
   getApiErrorMessage,
   getCourse,
   getCourseProgress,
-  getDownloadNotesUrl,
+  getPdfUrl,
   getVideoNotes,
   reprocessVideo,
   startCourseProcessing,
 } from "../services/api";
 import type { CourseDetail, VideoNotesDetail } from "../types";
 
-// Single-video study notes view with live generation status and transcript drawer.
+// Single-video study notes view displaying the formatted PDF inline.
 export default function CourseDetails() {
   const { id } = useParams();
   const courseId = Number(id);
 
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [videoDetail, setVideoDetail] = useState<VideoNotesDetail | null>(null);
+  const [pdfVersion, setPdfVersion] = useState<number>(Date.now());
 
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
@@ -44,6 +45,7 @@ export default function CourseDetails() {
         const vn = await getVideoNotes(courseId, detail.videos[0].id);
         setVideoDetail(vn);
       }
+      setPdfVersion(Date.now());
       setError(null);
     } catch (err) {
       setError(getApiErrorMessage(err, "Failed to load video notes."));
@@ -80,6 +82,7 @@ export default function CourseDetails() {
         if (progress.status !== "processing" && progress.videos.length > 0) {
           const fresh = await getVideoNotes(courseId, progress.videos[0].id);
           setVideoDetail(fresh);
+          setPdfVersion(Date.now());
         }
       } catch {
         // Ignore transient polling failures and retry on next interval.
@@ -111,7 +114,7 @@ export default function CourseDetails() {
       setVideoDetail(updated);
       await loadData();
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to regenerate notes."));
+      setError(getApiErrorMessage(err, "Failed to regenerate PDF notes."));
     } finally {
       setRegenerating(false);
     }
@@ -143,7 +146,9 @@ export default function CourseDetails() {
   }
 
   const isProcessing = course.status === "processing" || regenerating;
-  const downloadUrl = videoDetail?.notes_content ? getDownloadNotesUrl(course.id) : undefined;
+  const hasNotes = Boolean(videoDetail?.notes_content);
+  const inlinePdfUrl = hasNotes && !isProcessing ? getPdfUrl(course.id, false, pdfVersion) : undefined;
+  const downloadPdfUrl = hasNotes && !isProcessing ? getPdfUrl(course.id, true, pdfVersion) : undefined;
   const videoError = videoDetail?.error_message || course.error_message;
 
   return (
@@ -190,7 +195,7 @@ export default function CourseDetails() {
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-            {!videoDetail?.notes_content && !isProcessing ? (
+            {!hasNotes && !isProcessing ? (
               <button
                 type="button"
                 onClick={handleStart}
@@ -198,7 +203,7 @@ export default function CourseDetails() {
                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
               >
                 {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-                <span>{course.status === "failed" ? "Retry" : "Generate Notes"}</span>
+                <span>{course.status === "failed" ? "Retry" : "Generate PDF"}</span>
               </button>
             ) : (
               <button
@@ -212,13 +217,13 @@ export default function CourseDetails() {
               </button>
             )}
 
-            {downloadUrl && (
+            {downloadPdfUrl && (
               <a
-                href={downloadUrl}
+                href={downloadPdfUrl}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
               >
                 <Download className="h-4 w-4" />
-                <span>Download .md</span>
+                <span>Download PDF</span>
               </a>
             )}
           </div>
@@ -241,12 +246,12 @@ export default function CourseDetails() {
             completedVideos={course.completed_videos}
             failedVideos={course.failed_videos}
             progressPercent={course.progress_percent}
-            currentVideoTitle="Extracting transcript and generating Markdown notes..."
+            currentVideoTitle="Extracting transcript and generating PDF notes..."
           />
         </div>
       )}
 
-      {!isProcessing && videoError && !videoDetail?.notes_content && (
+      {!isProcessing && videoError && !hasNotes && (
         <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-700">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{videoError}</span>
@@ -254,23 +259,23 @@ export default function CourseDetails() {
       )}
 
       <NotesViewer
-        title="Study Notes"
+        title="PDF Study Notes"
         subtitle={
-          videoDetail?.notes_content
-            ? "Structured Markdown generated by Groq"
+          hasNotes
+            ? "Formatted PDF generated with Groq & ReportLab"
             : isProcessing
-              ? "Working on your notes..."
+              ? "Working on your PDF..."
               : `Status: ${course.status}`
         }
-        markdown={videoDetail?.notes_content || ""}
+        pdfUrl={inlinePdfUrl}
+        downloadUrl={downloadPdfUrl}
         transcriptText={videoDetail?.transcript_text}
         transcriptLanguage={videoDetail?.transcript_language}
-        downloadUrl={downloadUrl}
-        loading={isProcessing && !videoDetail?.notes_content}
+        loading={isProcessing}
         emptyMessage={
           videoError
-            ? `Could not generate notes: ${videoError}`
-            : "Click 'Generate Notes' to extract the transcript and build structured Markdown study notes."
+            ? `Could not generate PDF notes: ${videoError}`
+            : "Click 'Generate PDF' to extract the transcript and build formatted PDF study notes."
         }
       />
     </main>

@@ -113,7 +113,7 @@ export default function Dashboard() {
           </span>
           <h2 className="text-lg font-bold text-slate-900">No video notes yet</h2>
           <p className="mt-1 max-w-sm text-sm text-slate-600">
-            Paste a YouTube video URL to generate your first structured Markdown notes.
+            Paste a YouTube video URL to generate your first formatted PDF study notes.
           </p>
           <Link
             to="/"

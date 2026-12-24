@@ -3,48 +3,94 @@ import re
 import time
 from groq import Groq
 
-DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
-CHUNK_CHAR_SIZE = 10000
-CHUNK_OVERLAP = 400
+DEFAULT_NOTES_MODEL = "openai/gpt-oss-20b"
+DEFAULT_SUMMARY_MODEL = "openai/gpt-oss-120b"
+FALLBACK_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b", "allam-2-7b"]
+
+# Kept well under Groq's 8,000 TPM free-tier limit.
+CHUNK_CHAR_SIZE = 6000
+CHUNK_OVERLAP = 300
 
 
 class NotesError(Exception):
-    # Raised when AI note generation fails after retries.
+    # Raised when AI note generation fails across all candidate models.
     pass
 
 
-def _get_groq_client() -> tuple[Groq, str]:
-    # Build a Groq client using environment settings.
+def _get_groq_client() -> Groq:
+    # Build a Groq client using the API key from .env.
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
         raise NotesError("GROQ_API_KEY is not configured in .env.")
-    model = os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL
-    return Groq(api_key=api_key), model
+    return Groq(api_key=api_key)
 
 
-def _call_groq(client: Groq, model: str, system_prompt: str, user_prompt: str, max_tokens: int = 4096) -> str:
-    # Call Groq chat completions with simple retry logic for rate limits or transient errors.
-    last_error = None
-    for attempt in range(3):
-        try:
-            response = client.chat.completions.create(
-                model=model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                temperature=0.3,
-                max_tokens=max_tokens,
-            )
-            content = (response.choices[0].message.content or "").strip()
-            if not content:
-                raise NotesError("Groq returned empty notes content.")
-            return content
-        except Exception as exc:
-            last_error = exc
-            if attempt < 2:
-                time.sleep(2 ** (attempt + 1))
-    raise NotesError(f"Groq API call failed: {last_error}")
+def _model_chain(task: str) -> list[str]:
+    # Return an ordered, deduplicated list of Groq models for notes or summary tasks.
+    notes_model = os.getenv("GROQ_NOTES_MODEL", DEFAULT_NOTES_MODEL).strip() or DEFAULT_NOTES_MODEL
+    summary_model = os.getenv("GROQ_SUMMARY_MODEL", DEFAULT_SUMMARY_MODEL).strip() or DEFAULT_SUMMARY_MODEL
+    primary = summary_model if task == "summary" else notes_model
+    secondary = notes_model if task == "summary" else summary_model
+
+    ordered = [primary, "qwen/qwen3.8-27b", secondary, *FALLBACK_MODELS]
+    deduped = []
+    for m in ordered:
+        if m and m not in deduped:
+            deduped.append(m)
+    return deduped
+
+
+def _is_rate_or_quota_error(exc: Exception) -> bool:
+    # Detect 429 rate-limit, TPM, or TPD exhaustion errors from Groq.
+    msg = str(exc).lower()
+    return "429" in msg or "rate_limit" in msg or "rate limit" in msg or "tokens per day" in msg
+
+
+def _call_groq(
+    client: Groq,
+    system_prompt: str,
+    user_prompt: str,
+    task: str = "notes",
+    max_tokens: int = 2400,
+) -> str:
+    # Call Groq using the primary model and automatically fall back on 429/limit errors.
+    models = _model_chain(task)
+    errors = []
+
+    for model in models:
+        for attempt in range(2):
+            try:
+                response = client.chat.completions.create(
+                    model=model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    temperature=0.3,
+                    max_tokens=max_tokens,
+                )
+                content = (response.choices[0].message.content or "").strip()
+                if content:
+                    return content
+                errors.append(f"{model}: empty response")
+                break
+            except Exception as exc:
+                err_text = str(exc)
+                errors.append(f"{model}: {err_text[:180]}")
+                # Immediately switch models on daily/quota limits instead of waiting.
+                if _is_rate_or_quota_error(exc):
+                    if "tokens per day" in err_text.lower() or "tpd" in err_text.lower():
+                        break
+                    if attempt == 0:
+                        time.sleep(2)
+                        continue
+                    break
+                if attempt == 0:
+                    time.sleep(1)
+                    continue
+                break
+
+    raise NotesError("Groq API call failed across all models: " + " | ".join(errors[:3]))
 
 
 def chunk_transcript(text: str, chunk_size: int = CHUNK_CHAR_SIZE, overlap: int = CHUNK_OVERLAP) -> list[str]:
@@ -70,8 +116,8 @@ def chunk_transcript(text: str, chunk_size: int = CHUNK_CHAR_SIZE, overlap: int 
 
 
 def generate_lecture_notes(title: str, transcript_text: str) -> str:
-    # Generate structured Markdown study notes for a single lecture transcript.
-    client, model = _get_groq_client()
+    # Generate structured study notes using GROQ_NOTES_MODEL with automatic fallback.
+    client = _get_groq_client()
     system_prompt = (
         "You are an expert technical educator and study-notes writer. "
         "Convert lecture transcripts into clear, accurate, detailed Markdown notes. "
@@ -94,17 +140,24 @@ def generate_lecture_notes(title: str, transcript_text: str) -> str:
             "## Revision Questions\n\n"
             f"Transcript:\n{chunks[0]}"
         )
-        return _call_groq(client, model, system_prompt, user_prompt, max_tokens=4096)
+        return _call_groq(client, system_prompt, user_prompt, task="notes", max_tokens=2600)
 
     chunk_notes = []
     for idx, chunk in enumerate(chunks, start=1):
         part_prompt = (
             f"Lecture Title: {title} (Part {idx} of {len(chunks)})\n\n"
-            "Extract thorough, well-structured Markdown notes covering all concepts, "
+            "Extract concise, well-structured bullet notes covering all key concepts, "
             "definitions, explanations, examples, and code mentioned in this segment.\n\n"
             f"Transcript Segment:\n{chunk}"
         )
-        chunk_notes.append(_call_groq(client, model, system_prompt, part_prompt, max_tokens=2048))
+        chunk_notes.append(_call_groq(client, system_prompt, part_prompt, task="notes", max_tokens=1600))
+
+    # Keep synthesis input compact if there are many chunks.
+    combined_parts = "\n\n---\n\n".join(chunk_notes)
+    if len(combined_parts) > 14000:
+        return "\n\n---\n\n".join(
+            f"### Part {i}\n\n{part}" for i, part in enumerate(chunk_notes, start=1)
+        )
 
     merge_prompt = (
         f"Lecture Title: {title}\n\n"
@@ -118,9 +171,9 @@ def generate_lecture_notes(title: str, transcript_text: str) -> str:
         "## Code Examples (include only if mentioned or clearly relevant)\n"
         "## Key Takeaways\n"
         "## Revision Questions\n\n"
-        f"Partial Notes:\n\n" + "\n\n---\n\n".join(chunk_notes)
+        f"Partial Notes:\n\n{combined_parts}"
     )
-    return _call_groq(client, model, system_prompt, merge_prompt, max_tokens=4096)
+    return _call_groq(client, system_prompt, merge_prompt, task="summary", max_tokens=2800)
 
 
 def _slugify_anchor(text: str) -> str:
@@ -130,7 +183,7 @@ def _slugify_anchor(text: str) -> str:
 
 
 def _generate_course_overview(course_title: str, lecture_titles: list[str]) -> str:
-    # Generate a brief course overview via Groq with a clean static fallback.
+    # Generate a brief course overview via GROQ_SUMMARY_MODEL with fallback.
     fallback = (
         f"This document compiles structured study notes for **{course_title}** "
         f"across **{len(lecture_titles)}** processed lecture(s)."
@@ -138,7 +191,7 @@ def _generate_course_overview(course_title: str, lecture_titles: list[str]) -> s
     if not lecture_titles:
         return fallback
     try:
-        client, model = _get_groq_client()
+        client = _get_groq_client()
         bullets = "\n".join(f"- {t}" for t in lecture_titles)
         prompt = (
             f"Course Title: {course_title}\n\n"
@@ -148,10 +201,10 @@ def _generate_course_overview(course_title: str, lecture_titles: list[str]) -> s
         )
         return _call_groq(
             client,
-            model,
             "You write concise, helpful Markdown course introductions.",
             prompt,
-            max_tokens=800,
+            task="summary",
+            max_tokens=700,
         )
     except Exception:
         return fallback

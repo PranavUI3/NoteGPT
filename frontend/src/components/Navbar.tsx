@@ -24,7 +24,7 @@ export default function Navbar() {
               NoteGPT
             </span>
             <span className="block text-[11px] font-medium text-slate-500">
-              YouTube Video → Markdown Notes
+              YouTube Video → PDF Notes
             </span>
           </div>
         </Link>

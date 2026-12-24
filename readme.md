@@ -1,13 +1,14 @@
 # NoteGPT (v1 — Per-Video Notes)
 
-Turn any individual YouTube video into structured **Markdown study notes** using FastAPI, React, TypeScript, and Groq LLM.
+Turn any individual YouTube video into formatted **PDF study notes** using FastAPI, React, TypeScript, Groq LLM, and ReportLab.
 
 ## Features
 - Paste any public YouTube video URL (`watch?v=`, `youtu.be/`, `/shorts/`, `/live/`, `/embed/`, or raw 11-char video ID).
 - Automatic metadata preview via YouTube Data API v3 with **oEmbed fallback** (works even if the YouTube API key hits quota or isn't set).
 - Automatic caption extraction via `youtube-transcript-api` with noise cleanup and overlapping chunking for long videos.
-- Structured Markdown notes generation via Groq (`openai/gpt-oss-120b` by default, configurable via `GROQ_MODEL`).
-- Clean reading workspace with Markdown preview, raw toggle, copy-to-clipboard, collapsible transcript viewer, regenerate button, and `.md` download.
+- Structured study notes generation via Groq (`GROQ_NOTES_MODEL=openai/gpt-oss-20b` for notes, `GROQ_SUMMARY_MODEL=openai/gpt-oss-120b` for summaries, with automatic fallback to `qwen/qwen3.8-27b` and `allam-2-7b` on rate limits).
+- Formatted PDF rendering via ReportLab (headings, bold/italic, tables, callout boxes, dark code blocks, hyperlinks, page footers).
+- Embedded **live PDF viewer** right inside the browser with **Open PDF**, **Download PDF**, regenerate button, and collapsible transcript viewer.
 - MySQL support via `DATABASE_URL` with automatic local SQLite fallback (`playlist_notegpt.db`).
 
 ## Run Locally
@@ -31,7 +32,8 @@ npm run dev
 ```env
 YOUTUBE_API_KEY=your_youtube_data_api_v3_key  # Optional (oEmbed fallback enabled)
 GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=openai/gpt-oss-120b                # Optional
+GROQ_NOTES_MODEL=openai/gpt-oss-20b
+GROQ_SUMMARY_MODEL=openai/gpt-oss-120b
 DATABASE_URL=mysql+pymysql://root:password@localhost:3306/playlist_notegpt
 ```
 
@@ -49,4 +51,5 @@ DATABASE_URL=mysql+pymysql://root:password@localhost:3306/playlist_notegpt
 | `GET` | `/courses/{id}/progress` | Poll live generation status |
 | `GET` | `/courses/{id}/videos/{video_id}/notes` | Get transcript and Markdown notes |
 | `POST` | `/courses/{id}/videos/{video_id}/process` | Regenerate notes for the video |
-| `GET` | `/courses/{id}/notes/download` | Download notes as a `.md` file |
+| `GET` | `/courses/{id}/pdf` | Stream formatted PDF inline (`?download=true` to download) |
+| `GET` | `/courses/{id}/notes/download` | Download raw notes as a `.md` file |

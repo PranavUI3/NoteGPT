@@ -83,7 +83,16 @@ export async function reprocessVideo(courseId: number, videoId: number): Promise
   return data;
 }
 
-// Return the direct download URL for the generated Markdown file.
+// Return the inline or download URL for the generated PDF notes.
+export function getPdfUrl(courseId: number, download = false, cacheBust?: number): string {
+  const params = new URLSearchParams();
+  if (download) params.set("download", "true");
+  if (cacheBust) params.set("t", String(cacheBust));
+  const query = params.toString();
+  return `${API_BASE_URL}/courses/${courseId}/pdf${query ? `?${query}` : ""}`;
+}
+
+// Return the direct download URL for the raw Markdown notes.
 export function getDownloadNotesUrl(courseId: number): string {
   return `${API_BASE_URL}/courses/${courseId}/notes/download`;
 }

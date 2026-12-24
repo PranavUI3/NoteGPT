@@ -26,6 +26,8 @@ CALLOUT_BG = colors.HexColor("#EEF2FF")
 CODE_BG = colors.HexColor("#0F172A")
 CODE_FG = colors.HexColor("#E2E8F0")
 TABLE_HDR = colors.HexColor("#F1F5F9")
+PAGE_MARGIN = 18 * mm
+CONTENT_WIDTH = A4[0] - (PAGE_MARGIN * 2)
 
 _UNICODE_REPLACEMENTS = {
     "\u2014": "--",
@@ -185,7 +187,7 @@ def _build_styles():
 def _make_callout(text: str, styles: dict) -> Table:
     # Wrap blockquote text in a styled tinted callout box.
     para = Paragraph(_inline_markup(text), styles["callout"])
-    box = Table([[para]], colWidths=["100%"])
+    box = Table([[para]], colWidths=[CONTENT_WIDTH])
     box.setStyle(
         TableStyle(
             [
@@ -205,7 +207,7 @@ def _make_code_block(code_lines: list[str], styles: dict) -> Table:
     # Render a fenced code block inside a dark slate padded container.
     raw = _safe_text("\n".join(code_lines))
     pre = Preformatted(raw, styles["code"])
-    box = Table([[pre]], colWidths=["100%"])
+    box = Table([[pre]], colWidths=[CONTENT_WIDTH])
     box.setStyle(
         TableStyle(
             [
@@ -237,7 +239,7 @@ def _make_table(rows: list[list[str]], styles: dict) -> Table:
         while len(r) < col_count:
             r.append(Paragraph("", styles["table_cell"]))
 
-    tbl = Table(data, repeatRows=1)
+    tbl = Table(data, colWidths=[CONTENT_WIDTH / col_count] * col_count, repeatRows=1)
     tbl.setStyle(
         TableStyle(
             [
